@@ -107,11 +107,42 @@ curl -X POST localhost:9000/2015-03-31/functions/function/invocations -d @../pru
 
 Ver los logs: consola de AWS → *CloudWatch* → *Log groups* → `/aws/lambda/bodeganube-procesador-avisos`.
 
+## 3. Amazon API Gateway (`cloudformation/03-api-gateway.yaml`)
+HTTP API `bodeganube-api`, única entrada pública del sistema:
+
+| Ruta | Integración | Quién protege |
+|---|---|---|
+| `POST /api/v1/webhooks/ventas` | Lambda receptora (`AWS_PROXY`) | token del canal en `X-Webhook-Token` (lo valida la Lambda) |
+| `ANY /api/v1/{proxy+}` | Spring Cloud Gateway del clúster (`HTTP_PROXY` a `http://<manager>:8080/api/v1/{proxy}`) | JWT y rol del usuario (los valida ms-gateway) |
+
+- **Límite de tráfico** en la etapa `$default`: ráfagas de 100 y 50 peticiones por segundo; sobre eso responde
+  429 en vez de saturar el backend.
+- La Lambda receptora solo se puede invocar desde esta ruta (`AWS::Lambda::Permission` con `SourceArn`).
+- Los microservicios nunca quedan expuestos: solo el gateway del clúster publica un puerto, y la ruta M2M del
+  webhook exige además la API key.
+
+### Pipeline `api-gateway.yml`
+| Etapa | Cuándo | Qué hace |
+|---|---|---|
+| 1. Validar plantilla | siempre | `cfn-lint` |
+| 2. Desplegar la API | push a `main` o *Run workflow* | `aws cloudformation deploy` del stack `bodeganube-api` y comprueba que el webhook sin token y la API sin JWT respondan 401 |
+
+### Probar el flujo completo en la nube
+- **Postman**: importar `postman/bodeganube-nube.postman_collection.json`, poner en `apiUrl` la salida `ApiUrl` del
+  stack y en `webhookToken` el secreto `WEBHOOK_TOKEN`.
+- **PowerShell**: `pruebas/e2e.ps1` y `pruebas/carga.ps1` del repositorio bodeganube-infra.
+
+## Orden de despliegue
+Los stacks dependen entre sí por valores exportados, así que se despliegan en este orden (y se borran al revés):
+1. `bodeganube-cola` (pipeline *Cola SQS*)
+2. `bodeganube-lambdas` (pipeline *Lambdas*; necesita la cola y el clúster con su IP en `SWARM_HOST`)
+3. `bodeganube-api` (pipeline *API Gateway*; necesita la Lambda receptora)
+
 ## Secretos de la organización que usan estos pipelines
 | Secreto | Uso |
 |---|---|
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | credenciales del Learner Lab (caducan cada 4 horas) |
-| `SWARM_HOST` | IP pública del manager del clúster (la procesadora llama al gateway en el puerto 8080) |
+| `SWARM_HOST` | IP pública del manager del clúster (la procesadora y API Gateway llaman al gateway en el puerto 8080) |
 | `WEBHOOK_API_KEY` | clave M2M entre la procesadora y el gateway (la misma del clúster) |
 | `WEBHOOK_TOKEN` | token que el canal externo envía en `X-Webhook-Token` |
 
