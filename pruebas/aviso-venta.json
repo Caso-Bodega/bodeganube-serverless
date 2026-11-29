@@ -1,0 +1,7 @@
+{
+  "externalOrderId": "shopify-consola-001",
+  "comercioId": "comercio-123",
+  "items": [
+    { "productoId": "SKU-1", "cantidad": 1 }
+  ]
+}

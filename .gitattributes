@@ -1,0 +1,5 @@
+# Fin de linea fijo para los scripts del Maven Wrapper
+lambdas/mvnw text eol=lf
+*.cmd text eol=crlf
+*.sh text eol=lf
+* text=auto
