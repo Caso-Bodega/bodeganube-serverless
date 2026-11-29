@@ -91,10 +91,29 @@ docker run --rm -p 9000:8080 -v "%cd%/target/bodeganube-lambdas.jar:/var/task/li
 curl -X POST localhost:9000/2015-03-31/functions/function/invocations -d @../pruebas/evento-sqs.json
 ```
 
+### Despliegue (`cloudformation/02-lambdas.yaml`)
+- Las dos funciones (`java17`, 512 MB; receptora 15 s y procesadora 30 s de timeout) con el rol `LabRole` de
+  AWS Academy y grupos de logs en CloudWatch con 7 días de retención.
+- La conexión SQS → procesadora (`EventSourceMapping`): lotes de 5, `ReportBatchItemFailures` y
+  `MaximumConcurrency: 2`. Aunque lleguen mil avisos de golpe, el backend recibe a lo más 2 lotes a la vez y el
+  resto espera en la cola (*Queue-Based Load Leveling*).
+- El código viene de S3: el pipeline sube el `.jar` con el commit en el nombre, así cada despliegue es trazable.
+
+### Pipeline `lambdas.yml`
+| Etapa | Cuándo | Qué hace |
+|---|---|---|
+| 1. Build y test | siempre | `./mvnw verify` con JDK 17 y `cfn-lint` a la plantilla; guarda el `.jar` como artefacto |
+| 2. Desplegar | push a `main` o *Run workflow* | crea el bucket `bodeganube-artefactos-<cuenta>` si no existe, sube el `.jar`, `aws cloudformation deploy` del stack `bodeganube-lambdas` y prueba de humo: invoca la receptora sin token y espera 401 |
+
+Ver los logs: consola de AWS → *CloudWatch* → *Log groups* → `/aws/lambda/bodeganube-procesador-avisos`.
+
 ## Secretos de la organización que usan estos pipelines
 | Secreto | Uso |
 |---|---|
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | credenciales del Learner Lab (caducan cada 4 horas) |
+| `SWARM_HOST` | IP pública del manager del clúster (la procesadora llama al gateway en el puerto 8080) |
+| `WEBHOOK_API_KEY` | clave M2M entre la procesadora y el gateway (la misma del clúster) |
+| `WEBHOOK_TOKEN` | token que el canal externo envía en `X-Webhook-Token` |
 
 ## Ramas
 `main` tiene la versión entregada, `develop` integra el trabajo en curso y cada cambio entra desde una rama
