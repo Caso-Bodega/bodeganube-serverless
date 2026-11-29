@@ -53,6 +53,44 @@ Con las Lambdas desplegadas, el mensaje desaparece de la cola en segundos y la o
 | 1. Validar plantilla | siempre | `cfn-lint` |
 | 2. Provisionar | push a `main` o *Run workflow* | `aws cloudformation deploy` del stack `bodeganube-cola` y muestra los atributos de la cola |
 
+## 2. Funciones Lambda (`lambdas/`, Java 17)
+
+| Función | Handler | Disparador | Qué hace |
+|---|---|---|---|
+| `bodeganube-receptor-webhook` | `com.bodeganube.serverless.ReceptorWebhookHandler` | Amazon API Gateway | Valida el token del canal (`X-Webhook-Token`), valida el JSON, publica en SQS y responde **202**. Sin token: 401. JSON inválido: 400. SQS no disponible: 503 (el canal reintenta). |
+| `bodeganube-procesador-avisos` | `com.bodeganube.serverless.ProcesadorAvisosHandler` | Amazon SQS (lotes de hasta 5) | Llama a `POST {GATEWAY_URL}/api/v1/webhooks/ordenes` con `X-Api-Key`. 201 = orden nueva, 200 = aviso repetido (idempotencia). Cualquier otro resultado se reporta como fallido (`ReportBatchItemFailures`): solo ese mensaje se reintenta y, tras 3 intentos, pasa a la DLQ. |
+
+```
+lambdas/src/main/java/com/bodeganube/serverless
+├── ReceptorWebhookHandler.java   Lambda 1 (productor de la cola)
+├── ProcesadorAvisosHandler.java  Lambda 2 (consumidor de la cola)
+├── AvisoVenta.java               JSON del aviso y sus validaciones
+├── ColaAvisos.java / ColaSqs.java              publicar en SQS (AWS SDK v2, cliente HTTP liviano)
+├── ClienteGateway.java / ClienteGatewayHttp.java  llamada HTTP al gateway con la API key
+└── Entorno.java                  variables de entorno y logs en CloudWatch
+```
+
+Buenas prácticas FaaS aplicadas: funciones chicas y de una sola responsabilidad; sin estado entre invocaciones;
+configuración por variables de entorno; clientes creados una vez por contenedor (se reutilizan entre
+invocaciones); cliente HTTP liviano para un arranque en frío más corto; reintentos delegados a SQS en vez de
+programarlos a mano; y validación antes de encolar para no llenar la cola de basura.
+
+### Compilar y probar
+```bash
+cd lambdas
+.\mvnw.cmd verify        # Windows; en Linux o Git Bash: ./mvnw verify
+```
+Corre 13 pruebas sin AWS (cola y gateway falsos, más un servidor HTTP local) y genera
+`target/bodeganube-lambdas.jar` (un solo `.jar` con las dos funciones).
+
+Para probar una función en el runtime real de Lambda en tu PC (imagen oficial de AWS con el emulador incluido):
+```bash
+docker run --rm -p 9000:8080 -v "%cd%/target/bodeganube-lambdas.jar:/var/task/lib/app.jar" ^
+  -e GATEWAY_URL=http://host.docker.internal:8080 -e WEBHOOK_API_KEY=clave-local-solo-para-desarrollo ^
+  public.ecr.aws/lambda/java:17 com.bodeganube.serverless.ProcesadorAvisosHandler::handleRequest
+curl -X POST localhost:9000/2015-03-31/functions/function/invocations -d @../pruebas/evento-sqs.json
+```
+
 ## Secretos de la organización que usan estos pipelines
 | Secreto | Uso |
 |---|---|
