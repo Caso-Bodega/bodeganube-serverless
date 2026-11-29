@@ -1,0 +1,94 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  BodegaNube (JVY0101) - Amazon API Gateway (HTTP API): unico punto de entrada publico. El webhook de ventas va a
+  la Lambda receptora y el resto de /api/v1 se reenvia al Spring Cloud Gateway del cluster, que valida el JWT.
+  Requiere el stack de las Lambdas (02-lambdas).
+
+Parameters:
+  Proyecto:
+    Type: String
+    Default: bodeganube
+  GatewayUrl:
+    Type: String
+    AllowedPattern: "^https?://[^/]+$"
+    Description: URL del Spring Cloud Gateway sin barra final, por ejemplo http://3.90.10.20:8080
+  LimiteRafaga:
+    Type: Number
+    Default: 100
+    Description: Peticiones que se aceptan de golpe antes de responder 429 Too Many Requests.
+  LimitePorSegundo:
+    Type: Number
+    Default: 50
+    Description: Peticiones por segundo sostenidas que acepta la API (throttling).
+
+Resources:
+  Api:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub "${Proyecto}-api"
+      Description: Entrada publica de BodegaNube (webhook de ventas y API de usuarios)
+      ProtocolType: HTTP
+      Tags:
+        Proyecto: !Ref Proyecto
+
+  # --- Ruta 1: webhook del canal externo -> Lambda receptora (que publica en SQS) ---
+  IntegracionReceptor:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Api
+      IntegrationType: AWS_PROXY
+      IntegrationUri:
+        Fn::ImportValue: !Sub "${Proyecto}-receptor-arn"
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 15000
+  RutaWebhook:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: "POST /api/v1/webhooks/ventas"
+      Target: !Sub "integrations/${IntegracionReceptor}"
+
+  # Permiso para que esta API (y solo esta ruta) invoque a la Lambda receptora
+  PermisoInvocarReceptor:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName:
+        Fn::ImportValue: !Sub "${Proyecto}-receptor-arn"
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/POST/api/v1/webhooks/ventas"
+
+  # --- Ruta 2: API de usuarios -> Spring Cloud Gateway del cluster (valida JWT y roles) ---
+  IntegracionBackend:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Api
+      IntegrationType: HTTP_PROXY
+      IntegrationMethod: ANY
+      IntegrationUri: !Sub "${GatewayUrl}/api/v1/{proxy}"
+      PayloadFormatVersion: "1.0"
+      TimeoutInMillis: 29000
+  RutaBackend:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: "ANY /api/v1/{proxy+}"
+      Target: !Sub "integrations/${IntegracionBackend}"
+
+  # Etapa con despliegue automatico y limites de trafico (protege al backend de abusos y picos)
+  Etapa:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref Api
+      StageName: "$default"
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: !Ref LimiteRafaga
+        ThrottlingRateLimit: !Ref LimitePorSegundo
+
+Outputs:
+  ApiUrl:
+    Description: URL publica de BodegaNube. Webhook en POST {ApiUrl}/api/v1/webhooks/ventas
+    Value: !GetAtt Api.ApiEndpoint
+    Export:
+      Name: !Sub "${Proyecto}-api-url"

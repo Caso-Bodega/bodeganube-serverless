@@ -1,0 +1,280 @@
+{
+  "info": {
+    "_postman_id": "cc203aea-3ccb-57db-8ef4-65ff19d9790e",
+    "name": "BodegaNube - nube (Amazon API Gateway)",
+    "description": "Flujo en AWS. Cambiar apiUrl por la salida ApiUrl del stack bodeganube-api y webhookToken por el secreto WEBHOOK_TOKEN. El webhook responde 202 al instante (la orden se crea despues: Lambda -> SQS -> Lambda -> gateway -> ms-ordenes). Esperar unos segundos antes de 'Buscar la orden creada'.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Webhook sin token (401, responde la Lambda receptora)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Responde 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{apiUrl}}/api/v1/webhooks/ventas",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"externalOrderId\": \"shopify-nube\",\n  \"comercioId\": \"comercio-123\",\n  \"items\": [\n    {\n      \"productoId\": \"SKU-1\",\n      \"cantidad\": 1\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Webhook mal formado (400)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Responde 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Webhook-Token",
+            "value": "{{webhookToken}}"
+          }
+        ],
+        "url": "{{apiUrl}}/api/v1/webhooks/ventas",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"externalOrderId\": \"shopify-nube\",\n  \"comercioId\": \"comercio-123\",\n  \"items\": []\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Login operario (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"token\", pm.response.json().token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{apiUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"operario\",\n  \"password\": \"{{operarioPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Operario crea un producto (201)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"sku\", \"NUBE-\" + (Date.now() % 100000));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Responde 201\", () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{apiUrl}}/api/v1/productos",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sku\": \"{{sku}}\",\n  \"nombre\": \"Polera nube\",\n  \"stockDisponible\": 10\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Webhook con token: 202 Accepted (queda en SQS)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"externalOrderId\", \"shopify-nube-\" + Date.now());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Responde 202\", () => pm.response.to.have.status(202));",
+              "pm.test(\"pm.response.json().estado === \\\"RECIBIDO\\\"\", () => pm.expect(pm.response.json().estado === \"RECIBIDO\").to.be.true);",
+              "pm.test(\"Responde en menos de 3 s\", () => pm.expect(pm.response.responseTime).to.be.below(3000));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Webhook-Token",
+            "value": "{{webhookToken}}"
+          }
+        ],
+        "url": "{{apiUrl}}/api/v1/webhooks/ventas",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"externalOrderId\": \"{{externalOrderId}}\",\n  \"comercioId\": \"comercio-123\",\n  \"items\": [\n    {\n      \"productoId\": \"{{sku}}\",\n      \"cantidad\": 2\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Buscar la orden creada por la Lambda (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+              "const orden = pm.response.json().find(o => o.externalOrderId === pm.collectionVariables.get(\"externalOrderId\"));",
+              "pm.test(\"La orden existe (si falla, esperar unos segundos y reenviar)\", () => pm.expect(orden).to.not.be.undefined);",
+              "pm.test(\"Quedo LISTA_PARA_PICKING\", () => pm.expect(orden && orden.estado).to.eql(\"LISTA_PARA_PICKING\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{apiUrl}}/api/v1/ordenes"
+      }
+    },
+    {
+      "name": "API sin JWT (401, responde el gateway del cluster)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Responde 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{apiUrl}}/api/v1/productos"
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "apiUrl",
+      "value": "https://REEMPLAZAR.execute-api.us-east-1.amazonaws.com"
+    },
+    {
+      "key": "webhookToken",
+      "value": "REEMPLAZAR"
+    },
+    {
+      "key": "operarioPassword",
+      "value": "Operario.2026"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "sku",
+      "value": ""
+    },
+    {
+      "key": "externalOrderId",
+      "value": ""
+    }
+  ]
+}
