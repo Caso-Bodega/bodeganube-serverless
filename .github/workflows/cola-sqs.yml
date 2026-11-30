@@ -57,6 +57,21 @@ jobs:
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
           aws-region: ${{ env.AWS_REGION }}
 
+      - name: Limpiar un intento fallido (stack en ROLLBACK_COMPLETE)
+        run: |
+          ESTADO=$(aws cloudformation describe-stacks --stack-name "$STACK_CFN" \
+            --query "Stacks[0].StackStatus" --output text 2> /dev/null || echo "NO_EXISTE")
+          echo "Estado del stack $STACK_CFN: $ESTADO"
+          if [ "$ESTADO" = "ROLLBACK_COMPLETE" ]; then
+            echo "La creacion anterior fallo. Motivo que registro CloudFormation:"
+            aws cloudformation describe-stack-events --stack-name "$STACK_CFN" \
+              --query "StackEvents[?ResourceStatus=='CREATE_FAILED'].[LogicalResourceId,ResourceStatusReason]" \
+              --output text
+            aws cloudformation delete-stack --stack-name "$STACK_CFN"
+            aws cloudformation wait stack-delete-complete --stack-name "$STACK_CFN"
+            echo "Stack eliminado: se crea de nuevo."
+          fi
+
       - name: Crear o actualizar la cola (CloudFormation)
         run: |
           aws cloudformation deploy \
@@ -64,7 +79,13 @@ jobs:
             --template-file cloudformation/01-cola-sqs.yaml \
             --parameter-overrides Proyecto="$PROYECTO" \
             --tags Proyecto="$PROYECTO" \
-            --no-fail-on-empty-changeset
+            --no-fail-on-empty-changeset || {
+              echo "::error::Fallo el despliegue del stack $STACK_CFN. Eventos con error:"
+              aws cloudformation describe-stack-events --stack-name "$STACK_CFN" \
+                --query "StackEvents[?contains(ResourceStatus,'FAILED')].[LogicalResourceId,ResourceStatusReason]" \
+                --output text | head -20
+              exit 1
+            }
 
       - name: Mostrar la cola creada
         run: |
