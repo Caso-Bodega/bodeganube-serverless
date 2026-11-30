@@ -110,6 +110,37 @@ jobs:
           echo "BUCKET=$BUCKET" >> "$GITHUB_ENV"
           echo "CLAVE=$CLAVE" >> "$GITHUB_ENV"
 
+      - name: Esperar el stack de la cola (export bodeganube-cola-arn)
+        env:
+          EXPORT: cola-arn
+        run: |
+          # Los pipelines de serverless pueden correr a la vez: este espera a que exista el stack anterior
+          for intento in $(seq 1 40); do
+            if [ -n "$(aws cloudformation list-exports --query "Exports[?Name=='${PROYECTO}-${EXPORT}'].Value" --output text)" ]; then
+              echo "Export ${PROYECTO}-${EXPORT} disponible"
+              exit 0
+            fi
+            echo "Todavia no existe ${PROYECTO}-${EXPORT} (intento $intento): reintento en 15 s ..."
+            sleep 15
+          done
+          echo "::error::No existe el export ${PROYECTO}-${EXPORT}: primero hay que desplegar la cola"
+          exit 1
+
+      - name: Limpiar un intento fallido (stack en ROLLBACK_COMPLETE)
+        run: |
+          ESTADO=$(aws cloudformation describe-stacks --stack-name "$STACK_CFN" \
+            --query "Stacks[0].StackStatus" --output text 2> /dev/null || echo "NO_EXISTE")
+          echo "Estado del stack $STACK_CFN: $ESTADO"
+          if [ "$ESTADO" = "ROLLBACK_COMPLETE" ]; then
+            echo "La creacion anterior fallo. Motivo que registro CloudFormation:"
+            aws cloudformation describe-stack-events --stack-name "$STACK_CFN" \
+              --query "StackEvents[?ResourceStatus=='CREATE_FAILED'].[LogicalResourceId,ResourceStatusReason]" \
+              --output text
+            aws cloudformation delete-stack --stack-name "$STACK_CFN"
+            aws cloudformation wait stack-delete-complete --stack-name "$STACK_CFN"
+            echo "Stack eliminado: se crea de nuevo."
+          fi
+
       - name: Desplegar las funciones (CloudFormation)
         run: |
           aws cloudformation deploy \
@@ -123,7 +154,13 @@ jobs:
               WebhookApiKey="$WEBHOOK_API_KEY" \
               WebhookToken="$WEBHOOK_TOKEN" \
             --tags Proyecto="$PROYECTO" \
-            --no-fail-on-empty-changeset
+            --no-fail-on-empty-changeset || {
+              echo "::error::Fallo el despliegue del stack $STACK_CFN. Eventos con error:"
+              aws cloudformation describe-stack-events --stack-name "$STACK_CFN" \
+                --query "StackEvents[?contains(ResourceStatus,'FAILED')].[LogicalResourceId,ResourceStatusReason]" \
+                --output text | head -20
+              exit 1
+            }
 
       - name: Prueba de humo - la receptora rechaza un aviso sin token (401)
         run: |
