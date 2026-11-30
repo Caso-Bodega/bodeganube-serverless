@@ -1,0 +1,81 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  BodegaNube (JVY0101) - Cola Amazon SQS de avisos de venta, con Dead Letter Queue y alarma en CloudWatch.
+  Patron Queue-Based Load Leveling: absorbe los picos de ventas y desacopla la recepcion del webhook del
+  procesamiento de la orden.
+
+Parameters:
+  Proyecto:
+    Type: String
+    Default: bodeganube
+    Description: Prefijo de los nombres y de los valores exportados.
+  MaximoIntentos:
+    Type: Number
+    Default: 3
+    MinValue: 1
+    MaxValue: 10
+    Description: Veces que se intenta procesar un aviso antes de moverlo a la DLQ.
+
+Resources:
+  # Avisos que fallaron MaximoIntentos veces. Quedan 14 dias para revisarlos y reprocesarlos.
+  ColaAvisosDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${Proyecto}-avisos-venta-dlq"
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      Tags:
+        - Key: Proyecto
+          Value: !Ref Proyecto
+
+  ColaAvisos:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${Proyecto}-avisos-venta"
+      # Mayor que el timeout de la Lambda procesadora (30 s): mientras se procesa, nadie mas ve el mensaje
+      VisibilityTimeout: 90
+      # Si nadie lo procesa, el aviso se guarda 4 dias
+      MessageRetentionPeriod: 345600
+      # Long polling: menos llamadas vacias a SQS
+      ReceiveMessageWaitTimeSeconds: 20
+      # Cifrado en reposo con llaves administradas por SQS
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt ColaAvisosDlq.Arn
+        maxReceiveCount: !Ref MaximoIntentos
+      Tags:
+        - Key: Proyecto
+          Value: !Ref Proyecto
+
+  # Punto de monitoreo del informe de arquitectura: avisa apenas llega un mensaje a la DLQ
+  AlarmaDlq:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${Proyecto}-avisos-en-dlq"
+      AlarmDescription: Hay avisos de venta que no se pudieron procesar y quedaron en la DLQ
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt ColaAvisosDlq.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  ColaUrl:
+    Description: URL de la cola (la usa la Lambda receptora para publicar)
+    Value: !Ref ColaAvisos
+    Export:
+      Name: !Sub "${Proyecto}-cola-url"
+  ColaArn:
+    Description: ARN de la cola (fuente de eventos de la Lambda procesadora)
+    Value: !GetAtt ColaAvisos.Arn
+    Export:
+      Name: !Sub "${Proyecto}-cola-arn"
+  DlqUrl:
+    Description: URL de la Dead Letter Queue
+    Value: !Ref ColaAvisosDlq

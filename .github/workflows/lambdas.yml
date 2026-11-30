@@ -1,0 +1,142 @@
+# =====================================================================================================
+# Pipeline de las funciones LAMBDA (FaaS) - Caso BodegaNube (JVY0101)
+#
+#   Pull request         ->  1. Build y test del codigo Java de las funciones (Maven).
+#   Push a main / manual ->  1 + 2. Subir el .jar a S3 y desplegar las dos funciones y su conexion con la cola
+#                               con CloudFormation; despues, prueba de humo invocando la funcion receptora.
+#
+# Requiere el stack de la cola (pipeline "Cola SQS") y estos secretos de la organizacion:
+#   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN  credenciales del Learner Lab
+#   SWARM_HOST       IP publica del manager del cluster (la procesadora llama al gateway en el puerto 8080)
+#   WEBHOOK_API_KEY  clave M2M entre la procesadora y el gateway (la misma que usa el cluster)
+#   WEBHOOK_TOKEN    token que el canal externo envia en la cabecera X-Webhook-Token
+# =====================================================================================================
+name: Lambdas
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - "lambdas/**"
+      - "cloudformation/02-lambdas.yaml"
+      - ".github/workflows/lambdas.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "lambdas/**"
+      - "cloudformation/02-lambdas.yaml"
+      - ".github/workflows/lambdas.yml"
+  workflow_dispatch:
+
+env:
+  AWS_REGION: us-east-1
+  PROYECTO: bodeganube
+  STACK_CFN: bodeganube-lambdas
+
+jobs:
+  build-test:
+    name: 1. Build y test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+
+      - name: Instalar JDK 17 (con cache de dependencias Maven)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: lambdas/pom.xml
+
+      - name: Compilar, probar y empaquetar el .jar
+        working-directory: lambdas
+        run: |
+          chmod +x mvnw
+          ./mvnw -B verify
+
+      - name: Validar la plantilla con cfn-lint
+        run: |
+          pip install --quiet cfn-lint
+          cfn-lint cloudformation/02-lambdas.yaml
+
+      - name: Guardar el .jar para el despliegue
+        uses: actions/upload-artifact@v4
+        with:
+          name: bodeganube-lambdas
+          path: lambdas/target/bodeganube-lambdas.jar
+          retention-days: 7
+
+  desplegar:
+    name: 2. Desplegar en AWS Lambda
+    needs: build-test
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      SWARM_HOST: ${{ secrets.SWARM_HOST }}
+      WEBHOOK_API_KEY: ${{ secrets.WEBHOOK_API_KEY }}
+      WEBHOOK_TOKEN: ${{ secrets.WEBHOOK_TOKEN }}
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+
+      - name: Revisar los secretos necesarios
+        run: |
+          for s in SWARM_HOST WEBHOOK_API_KEY WEBHOOK_TOKEN; do
+            if [ -z "${!s}" ]; then echo "::error::Falta el secreto $s en la organizacion"; exit 1; fi
+          done
+
+      - name: Descargar el .jar
+        uses: actions/download-artifact@v4
+        with:
+          name: bodeganube-lambdas
+          path: lambdas/target
+
+      - name: Credenciales de AWS (Learner Lab)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Subir el .jar a S3 (se crea el bucket si no existe)
+        run: |
+          CUENTA=$(aws sts get-caller-identity --query Account --output text)
+          BUCKET="${PROYECTO}-artefactos-${CUENTA}"
+          aws s3api head-bucket --bucket "$BUCKET" 2> /dev/null || aws s3 mb "s3://$BUCKET"
+          CLAVE="lambdas/bodeganube-lambdas-${GITHUB_SHA::7}.jar"
+          aws s3 cp lambdas/target/bodeganube-lambdas.jar "s3://$BUCKET/$CLAVE"
+          echo "BUCKET=$BUCKET" >> "$GITHUB_ENV"
+          echo "CLAVE=$CLAVE" >> "$GITHUB_ENV"
+
+      - name: Desplegar las funciones (CloudFormation)
+        run: |
+          aws cloudformation deploy \
+            --stack-name "$STACK_CFN" \
+            --template-file cloudformation/02-lambdas.yaml \
+            --parameter-overrides \
+              Proyecto="$PROYECTO" \
+              BucketArtefactos="$BUCKET" \
+              CodigoKey="$CLAVE" \
+              GatewayUrl="http://${SWARM_HOST}:8080" \
+              WebhookApiKey="$WEBHOOK_API_KEY" \
+              WebhookToken="$WEBHOOK_TOKEN" \
+            --tags Proyecto="$PROYECTO" \
+            --no-fail-on-empty-changeset
+
+      - name: Prueba de humo - la receptora rechaza un aviso sin token (401)
+        run: |
+          aws lambda wait function-updated --function-name "${PROYECTO}-receptor-webhook"
+          aws lambda invoke --function-name "${PROYECTO}-receptor-webhook" \
+            --cli-binary-format raw-in-base64-out \
+            --payload '{"version":"2.0","headers":{},"body":"{}","isBase64Encoded":false}' \
+            respuesta.json > /dev/null
+          cat respuesta.json
+          grep -q '"statusCode":401' respuesta.json
+          {
+            echo "### Funciones desplegadas"
+            echo "- \`${PROYECTO}-receptor-webhook\` (API Gateway -> SQS)"
+            echo "- \`${PROYECTO}-procesador-avisos\` (SQS -> gateway del cluster)"
+            echo "- Codigo: \`s3://$BUCKET/$CLAVE\`"
+          } >> "$GITHUB_STEP_SUMMARY"

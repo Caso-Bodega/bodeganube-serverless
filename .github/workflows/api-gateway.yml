@@ -1,0 +1,89 @@
+# =====================================================================================================
+# Pipeline de AMAZON API GATEWAY - Caso BodegaNube (JVY0101)
+#
+#   Pull request         ->  1. Validar la plantilla CloudFormation (cfn-lint).
+#   Push a main / manual ->  1 + 2. Crear o actualizar la HTTP API con sus dos rutas y su limite de trafico,
+#                               y comprobar que protege el backend (sin token / sin JWT responde 401).
+#
+# Requiere el stack de las Lambdas y los secretos AWS_* y SWARM_HOST de la organizacion.
+# =====================================================================================================
+name: API Gateway
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - "cloudformation/03-api-gateway.yaml"
+      - ".github/workflows/api-gateway.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "cloudformation/03-api-gateway.yaml"
+      - ".github/workflows/api-gateway.yml"
+  workflow_dispatch:
+
+env:
+  AWS_REGION: us-east-1
+  PROYECTO: bodeganube
+  STACK_CFN: bodeganube-api
+
+jobs:
+  validar:
+    name: 1. Validar plantilla
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+      - name: Validar con cfn-lint
+        run: |
+          pip install --quiet cfn-lint
+          cfn-lint cloudformation/03-api-gateway.yaml
+
+  desplegar:
+    name: 2. Desplegar la API
+    needs: validar
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      SWARM_HOST: ${{ secrets.SWARM_HOST }}
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+
+      - name: Revisar el secreto SWARM_HOST
+        run: |
+          if [ -z "$SWARM_HOST" ]; then echo "::error::Falta el secreto SWARM_HOST en la organizacion"; exit 1; fi
+
+      - name: Credenciales de AWS (Learner Lab)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Crear o actualizar la API (CloudFormation)
+        run: |
+          aws cloudformation deploy \
+            --stack-name "$STACK_CFN" \
+            --template-file cloudformation/03-api-gateway.yaml \
+            --parameter-overrides Proyecto="$PROYECTO" GatewayUrl="http://${SWARM_HOST}:8080" \
+            --tags Proyecto="$PROYECTO" \
+            --no-fail-on-empty-changeset
+
+      - name: Comprobar que la API protege el backend
+        run: |
+          API_URL=$(aws cloudformation describe-stacks --stack-name "$STACK_CFN" \
+            --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+          echo "API: $API_URL"
+          WEBHOOK=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API_URL/api/v1/webhooks/ventas" -d '{}')
+          SIN_JWT=$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/api/v1/productos")
+          echo "Webhook sin token -> $WEBHOOK (esperado 401, lo responde la Lambda receptora)"
+          echo "Productos sin JWT  -> $SIN_JWT (esperado 401, lo responde el gateway del cluster)"
+          {
+            echo "### Amazon API Gateway"
+            echo "- URL publica: \`$API_URL\`"
+            echo "- \`POST /api/v1/webhooks/ventas\` sin token: $WEBHOOK"
+            echo "- \`GET /api/v1/productos\` sin JWT: $SIN_JWT"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$WEBHOOK" = "401" ] && [ "$SIN_JWT" = "401" ]

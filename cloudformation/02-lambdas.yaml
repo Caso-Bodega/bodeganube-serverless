@@ -1,0 +1,126 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  BodegaNube (JVY0101) - Funciones AWS Lambda (Java 17): el receptor del webhook (productor de la cola) y el
+  procesador de avisos (consumidor de la cola, invocado por SQS). Requiere el stack de la cola (01-cola-sqs).
+
+Parameters:
+  Proyecto:
+    Type: String
+    Default: bodeganube
+  BucketArtefactos:
+    Type: String
+    Description: Bucket S3 donde el pipeline subio el .jar de las funciones.
+  CodigoKey:
+    Type: String
+    Description: Ruta del .jar dentro del bucket (cambia en cada commit, asi CloudFormation actualiza el codigo).
+  GatewayUrl:
+    Type: String
+    AllowedPattern: "^https?://.+"
+    Description: URL del Spring Cloud Gateway en el cluster Swarm, por ejemplo http://3.90.10.20:8080
+  WebhookApiKey:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+    Description: Clave M2M que el procesador envia al gateway (cabecera X-Api-Key).
+  WebhookToken:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+    Description: Token que debe enviar el canal externo en la cabecera X-Webhook-Token.
+  RolArn:
+    Type: String
+    Default: ""
+    Description: Rol de ejecucion de las funciones. Vacio = LabRole de AWS Academy.
+
+Conditions:
+  UsarLabRole: !Equals [!Ref RolArn, ""]
+
+Resources:
+  # Grupos de logs con retencion corta (CloudWatch Logs)
+  LogsReceptor:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${Proyecto}-receptor-webhook"
+      RetentionInDays: 7
+  LogsProcesador:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${Proyecto}-procesador-avisos"
+      RetentionInDays: 7
+
+  # Lambda 1: API Gateway -> valida -> SQS -> 202 Accepted
+  FuncionReceptor:
+    Type: AWS::Lambda::Function
+    DependsOn: LogsReceptor
+    Properties:
+      FunctionName: !Sub "${Proyecto}-receptor-webhook"
+      Description: Recibe el webhook de ventas, lo valida, lo publica en SQS y responde 202 de inmediato
+      Runtime: java17
+      Handler: com.bodeganube.serverless.ReceptorWebhookHandler::handleRequest
+      Code:
+        S3Bucket: !Ref BucketArtefactos
+        S3Key: !Ref CodigoKey
+      MemorySize: 512
+      Timeout: 15
+      Role: !If [UsarLabRole, !Sub "arn:aws:iam::${AWS::AccountId}:role/LabRole", !Ref RolArn]
+      Environment:
+        Variables:
+          COLA_URL:
+            Fn::ImportValue: !Sub "${Proyecto}-cola-url"
+          WEBHOOK_TOKEN: !Ref WebhookToken
+          # Arranque en frio mas rapido para funciones cortas
+          JAVA_TOOL_OPTIONS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
+      Tags:
+        - Key: Proyecto
+          Value: !Ref Proyecto
+
+  # Lambda 2: SQS -> Spring Cloud Gateway (/api/v1/webhooks/ordenes) -> ms-ordenes -> ms-inventario
+  FuncionProcesador:
+    Type: AWS::Lambda::Function
+    DependsOn: LogsProcesador
+    Properties:
+      FunctionName: !Sub "${Proyecto}-procesador-avisos"
+      Description: Consume los avisos de la cola y crea las ordenes a traves del gateway (API key M2M)
+      Runtime: java17
+      Handler: com.bodeganube.serverless.ProcesadorAvisosHandler::handleRequest
+      Code:
+        S3Bucket: !Ref BucketArtefactos
+        S3Key: !Ref CodigoKey
+      MemorySize: 512
+      Timeout: 30
+      Role: !If [UsarLabRole, !Sub "arn:aws:iam::${AWS::AccountId}:role/LabRole", !Ref RolArn]
+      Environment:
+        Variables:
+          GATEWAY_URL: !Ref GatewayUrl
+          WEBHOOK_API_KEY: !Ref WebhookApiKey
+          JAVA_TOOL_OPTIONS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
+      Tags:
+        - Key: Proyecto
+          Value: !Ref Proyecto
+
+  # La cola invoca al procesador. Lotes de hasta 5 avisos; solo se reintentan los que fallan.
+  # MaximumConcurrency limita cuantas copias del procesador corren a la vez: aunque lleguen 1000 avisos de
+  # golpe, el backend recibe un ritmo controlado y el resto espera en la cola (Queue-Based Load Leveling).
+  OrigenColaProcesador:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn:
+        Fn::ImportValue: !Sub "${Proyecto}-cola-arn"
+      FunctionName: !Ref FuncionProcesador
+      BatchSize: 5
+      MaximumBatchingWindowInSeconds: 1
+      FunctionResponseTypes:
+        - ReportBatchItemFailures
+      ScalingConfig:
+        MaximumConcurrency: 2
+
+Outputs:
+  ReceptorArn:
+    Description: ARN de la Lambda receptora (la integra Amazon API Gateway)
+    Value: !GetAtt FuncionReceptor.Arn
+    Export:
+      Name: !Sub "${Proyecto}-receptor-arn"
+  ReceptorNombre:
+    Value: !Ref FuncionReceptor
+  ProcesadorNombre:
+    Value: !Ref FuncionProcesador

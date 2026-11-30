@@ -1,0 +1,80 @@
+# =====================================================================================================
+# Pipeline de la COLA (Amazon SQS) - Caso BodegaNube (JVY0101)
+#
+#   Pull request         ->  1. Validar la plantilla CloudFormation (cfn-lint).
+#   Push a main / manual ->  1 + 2. Provisionar la cola, su Dead Letter Queue y la alarma de CloudWatch con
+#                               CloudFormation (infraestructura como codigo) y mostrar su configuracion.
+#
+# Secretos de la organizacion: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY y AWS_SESSION_TOKEN
+# (AWS Academy > Learner Lab > AWS Details > AWS CLI). Caducan cada 4 horas: hay que actualizarlos.
+# =====================================================================================================
+name: Cola SQS
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - "cloudformation/01-cola-sqs.yaml"
+      - ".github/workflows/cola-sqs.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "cloudformation/01-cola-sqs.yaml"
+      - ".github/workflows/cola-sqs.yml"
+  workflow_dispatch:
+
+env:
+  AWS_REGION: us-east-1
+  PROYECTO: bodeganube
+  STACK_CFN: bodeganube-cola
+
+jobs:
+  validar:
+    name: 1. Validar plantilla
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+      - name: Validar con cfn-lint
+        run: |
+          pip install --quiet cfn-lint
+          cfn-lint cloudformation/01-cola-sqs.yaml
+
+  provisionar:
+    name: 2. Provisionar la cola en AWS
+    needs: validar
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+
+      - name: Credenciales de AWS (Learner Lab)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Crear o actualizar la cola (CloudFormation)
+        run: |
+          aws cloudformation deploy \
+            --stack-name "$STACK_CFN" \
+            --template-file cloudformation/01-cola-sqs.yaml \
+            --parameter-overrides Proyecto="$PROYECTO" \
+            --tags Proyecto="$PROYECTO" \
+            --no-fail-on-empty-changeset
+
+      - name: Mostrar la cola creada
+        run: |
+          COLA_URL=$(aws cloudformation describe-stacks --stack-name "$STACK_CFN" \
+            --query "Stacks[0].Outputs[?OutputKey=='ColaUrl'].OutputValue" --output text)
+          aws sqs get-queue-attributes --queue-url "$COLA_URL" \
+            --attribute-names VisibilityTimeout MessageRetentionPeriod RedrivePolicy ApproximateNumberOfMessages \
+            --output table
+          {
+            echo "### Cola SQS provisionada"
+            echo "- URL: \`$COLA_URL\`"
+            echo "- Stack CloudFormation: \`$STACK_CFN\`"
+          } >> "$GITHUB_STEP_SUMMARY"

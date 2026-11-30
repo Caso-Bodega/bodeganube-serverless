@@ -1,0 +1,5 @@
+# Compilados de Maven y archivos locales
+lambdas/target/
+*.pem
+.env
+respuesta.json
