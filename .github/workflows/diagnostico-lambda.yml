@@ -40,6 +40,20 @@ jobs:
           aws lambda list-event-source-mappings --function-name "$FN" \
             --query 'EventSourceMappings[].{Estado:State,UltimoResultado:LastProcessingResult,Lote:BatchSize,Cola:EventSourceArn}' --output table
 
+      - name: Activar el disparador SQS si esta deshabilitado
+        run: |
+          UUID=$(aws lambda list-event-source-mappings --function-name "$FN" --query 'EventSourceMappings[0].UUID' --output text)
+          ESTADO=$(aws lambda get-event-source-mapping --uuid "$UUID" --query State --output text)
+          echo "Estado actual: $ESTADO"
+          if [ "$ESTADO" != "Enabled" ]; then
+            aws lambda update-event-source-mapping --uuid "$UUID" --enabled --query State --output text
+            for i in $(seq 1 24); do
+              ESTADO=$(aws lambda get-event-source-mapping --uuid "$UUID" --query State --output text)
+              echo "  $ESTADO"; [ "$ESTADO" = "Enabled" ] && break; sleep 5
+            done
+          fi
+          echo "Espero 60 s a que la Lambda procese los avisos que estaban en la cola..."; sleep 60
+
       - name: Mensajes en la cola y en la DLQ
         run: |
           for q in bodeganube-avisos-venta bodeganube-avisos-venta-dlq; do
