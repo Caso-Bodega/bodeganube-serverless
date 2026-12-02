@@ -1,0 +1,61 @@
+# Diagnostico temporal (no se mergea): por que la Lambda procesadora no crea las ordenes en la nube.
+# Muestra la configuracion de la Lambda SIN imprimir la clave (solo dice si coincide con el secreto),
+# el estado del disparador SQS, los mensajes en la cola y en la DLQ, y los ultimos logs de CloudWatch.
+name: Diagnostico Lambda procesadora
+on:
+  push:
+    branches: [feature/diagnostico-lambda]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostico:
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: us-east-1
+      FN: bodeganube-procesador-avisos
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Configuracion de la Lambda procesadora
+        env:
+          CLAVE_GITHUB: ${{ secrets.WEBHOOK_API_KEY }}
+          SWARM_HOST: ${{ secrets.SWARM_HOST }}
+        run: |
+          aws lambda get-function-configuration --function-name "$FN" \
+            --query '{Estado:State,UltimoCambio:LastModified,Timeout:Timeout,Memoria:MemorySize,Runtime:Runtime,Handler:Handler}' --output table
+          URL=$(aws lambda get-function-configuration --function-name "$FN" --query 'Environment.Variables.GATEWAY_URL' --output text)
+          CLAVE=$(aws lambda get-function-configuration --function-name "$FN" --query 'Environment.Variables.WEBHOOK_API_KEY' --output text)
+          if [ "$URL" = "http://$SWARM_HOST:8080" ]; then echo "GATEWAY_URL: coincide con http://SWARM_HOST:8080"; else echo "GATEWAY_URL: NO coincide con http://SWARM_HOST:8080 (largo ${#URL})"; fi
+          if [ "$CLAVE" = "$CLAVE_GITHUB" ]; then echo "WEBHOOK_API_KEY: coincide con el secreto de GitHub"; else echo "WEBHOOK_API_KEY: NO coincide con el secreto de GitHub (largos ${#CLAVE} y ${#CLAVE_GITHUB})"; fi
+          echo "El gateway responde desde GitHub:"; curl -s -o /dev/null -w "  health %{http_code}\n" --max-time 10 "http://$SWARM_HOST:8080/actuator/health" || true
+
+      - name: Disparador SQS de la Lambda
+        run: |
+          aws lambda list-event-source-mappings --function-name "$FN" \
+            --query 'EventSourceMappings[].{Estado:State,UltimoResultado:LastProcessingResult,Lote:BatchSize,Cola:EventSourceArn}' --output table
+
+      - name: Mensajes en la cola y en la DLQ
+        run: |
+          for q in bodeganube-avisos-venta bodeganube-avisos-venta-dlq; do
+            URLQ=$(aws sqs get-queue-url --queue-name "$q" --query QueueUrl --output text)
+            echo "$q:"; aws sqs get-queue-attributes --queue-url "$URLQ" \
+              --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible --query Attributes --output table
+          done
+
+      - name: Logs de la Lambda procesadora (ultimas 6 horas)
+        run: |
+          DESDE=$(( ($(date +%s) - 6 * 3600) * 1000 ))
+          aws logs filter-log-events --log-group-name "/aws/lambda/$FN" --start-time "$DESDE" \
+            --query 'events[].message' --output text | tr '\t' '\n' | grep -v '^\s*$' | tail -80 || echo "No hay logs (el log group no existe o esta vacio)"
+
+      - name: Logs de la Lambda receptora (ultimas 6 horas)
+        run: |
+          DESDE=$(( ($(date +%s) - 6 * 3600) * 1000 ))
+          aws logs filter-log-events --log-group-name "/aws/lambda/bodeganube-receptor-webhook" --start-time "$DESDE" \
+            --query 'events[].message' --output text | tr '\t' '\n' | grep -v '^\s*$' | tail -30 || echo "No hay logs"
