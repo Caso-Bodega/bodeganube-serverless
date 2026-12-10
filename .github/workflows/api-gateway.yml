@@ -6,6 +6,10 @@
 #                               y comprobar que protege el backend (sin token / sin JWT responde 401).
 #
 # Requiere el stack de las Lambdas y los secretos AWS_* y SWARM_HOST de la organizacion.
+#
+# Cuenta por integrante: Run workflow -> integrante elige el Learner Lab donde se despliega. Para lucas (y los
+# push a main) se usan los secretos de siempre; para nicolas o brandon, los mismos nombres con _NICOLAS o
+# _BRANDON (AWS_ACCESS_KEY_ID_NICOLAS, SWARM_HOST_NICOLAS, ...). WEBHOOK_API_KEY y WEBHOOK_TOKEN son comunes.
 # =====================================================================================================
 name: API Gateway
 
@@ -21,10 +25,19 @@ on:
       - "cloudformation/03-api-gateway.yaml"
       - ".github/workflows/api-gateway.yml"
   workflow_dispatch:
+    inputs:
+      integrante:
+        description: "Cuenta de AWS (Learner Lab) donde se despliega"
+        type: choice
+        options: [lucas, nicolas, brandon]
+        default: lucas
 
 env:
   AWS_REGION: us-east-1
   PROYECTO: bodeganube
+  # Cuenta elegida y sufijo de sus secretos: "" para lucas o un push; "_nicolas" / "_brandon" para los demas
+  INTEGRANTE: ${{ inputs.integrante || 'lucas' }}
+  SUFIJO: ${{ inputs.integrante != 'lucas' && inputs.integrante && format('_{0}', inputs.integrante) || '' }}
   STACK_CFN: bodeganube-api
 
 jobs:
@@ -45,21 +58,32 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
-      SWARM_HOST: ${{ secrets.SWARM_HOST }}
+      # IP del manager del cluster de la cuenta elegida (SWARM_HOST, SWARM_HOST_NICOLAS o SWARM_HOST_BRANDON)
+      SWARM_HOST: ${{ secrets[format('SWARM_HOST{0}', inputs.integrante != 'lucas' && inputs.integrante && format('_{0}', inputs.integrante) || '')] }}
     steps:
       - name: Descargar el codigo
         uses: actions/checkout@v4
 
       - name: Revisar el secreto SWARM_HOST
         run: |
-          if [ -z "$SWARM_HOST" ]; then echo "::error::Falta el secreto SWARM_HOST en la organizacion"; exit 1; fi
+          if [ -z "$SWARM_HOST" ]; then echo "::error::Falta el secreto SWARM_HOST${SUFIJO^^} en la organizacion (cuenta de ${INTEGRANTE})"; exit 1; fi
 
-      - name: Credenciales de AWS (Learner Lab)
+      - name: Revisar las credenciales de la cuenta de ${{ env.INTEGRANTE }}
+        env:
+          ID_ACCESO: ${{ secrets[format('AWS_ACCESS_KEY_ID{0}', env.SUFIJO)] }}
+          TOKEN_SESION: ${{ secrets[format('AWS_SESSION_TOKEN{0}', env.SUFIJO)] }}
+        run: |
+          if [ -z "$ID_ACCESO" ] || [ -z "$TOKEN_SESION" ]; then
+            echo "::error::Faltan los secretos AWS_ACCESS_KEY_ID${SUFIJO^^} y AWS_SESSION_TOKEN${SUFIJO^^}: copialos del Learner Lab de ${INTEGRANTE} (bodeganube-infra/scripts/actualizar-credenciales-aws.ps1)"
+            exit 1
+          fi
+
+      - name: Credenciales de AWS (Learner Lab de ${{ env.INTEGRANTE }})
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-access-key-id: ${{ secrets[format('AWS_ACCESS_KEY_ID{0}', env.SUFIJO)] }}
+          aws-secret-access-key: ${{ secrets[format('AWS_SECRET_ACCESS_KEY{0}', env.SUFIJO)] }}
+          aws-session-token: ${{ secrets[format('AWS_SESSION_TOKEN{0}', env.SUFIJO)] }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Esperar el stack de las Lambdas (export bodeganube-receptor-arn)
@@ -118,7 +142,7 @@ jobs:
           echo "Webhook sin token -> $WEBHOOK (esperado 401, lo responde la Lambda receptora)"
           echo "Productos sin JWT  -> $SIN_JWT (esperado 401, lo responde el gateway del cluster)"
           {
-            echo "### Amazon API Gateway"
+            echo "### Amazon API Gateway (cuenta de ${INTEGRANTE})"
             echo "- URL publica: \`$API_URL\`"
             echo "- \`POST /api/v1/webhooks/ventas\` sin token: $WEBHOOK"
             echo "- \`GET /api/v1/productos\` sin JWT: $SIN_JWT"
