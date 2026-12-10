@@ -103,7 +103,7 @@ curl -X POST localhost:9000/2015-03-31/functions/function/invocations -d @../pru
 | Etapa | Cuándo | Qué hace |
 |---|---|---|
 | 1. Build y test | siempre | `./mvnw verify` con JDK 17 y `cfn-lint` a la plantilla; guarda el `.jar` como artefacto |
-| 2. Desplegar | push a `main` o *Run workflow* | crea el bucket `bodeganube-artefactos-<cuenta>` si no existe, sube el `.jar`, `aws cloudformation deploy` del stack `bodeganube-lambdas` y prueba de humo: invoca la receptora sin token y espera 401 |
+| 2. Desplegar | push a `main` o *Run workflow* | crea el bucket `bodeganube-artefactos-<cuenta>` si no existe, sube el `.jar`, `aws cloudformation deploy` del stack `bodeganube-lambdas`, revisa que el disparador SQS de la procesadora esté activo (el Learner Lab a veces lo deja en *Disabled*) y prueba de humo: invoca la receptora sin token y espera 401 |
 
 Ver los logs: consola de AWS → *CloudWatch* → *Log groups* → `/aws/lambda/bodeganube-procesador-avisos`.
 
@@ -130,6 +130,11 @@ HTTP API `bodeganube-api`, única entrada pública del sistema:
 ### Probar el flujo completo en la nube
 - **Postman**: importar `postman/bodeganube-nube.postman_collection.json`, poner en `apiUrl` la salida `ApiUrl` del
   stack y en `webhookToken` el secreto `WEBHOOK_TOKEN`.
+- **Postman, colección completa** (`postman/bodeganube-eft.postman_collection.json`, 49 peticiones con pruebas):
+  salud de los 5 servicios, login y seguridad (401/403), CRUD de productos y de usuarios con sus errores
+  (400/404/409), el aviso de venta que recorre webhook → SQS → Lambda → ms-ordenes, idempotencia, Tenant Isolation
+  y el picking hasta el despacho. Variables: `apiUrl`, `gatewayUrl` (`http://<SWARM_HOST>:8080`) y `webhookToken`.
+  Se corre entera con *Run collection*: la búsqueda de la orden se reintenta sola mientras la Lambda la procesa.
 - **PowerShell**: `pruebas/e2e.ps1` y `pruebas/carga.ps1` del repositorio bodeganube-infra.
 
 ## Orden de despliegue
@@ -137,6 +142,14 @@ Los stacks dependen entre sí por valores exportados, así que se despliegan en 
 1. `bodeganube-cola` (pipeline *Cola SQS*)
 2. `bodeganube-lambdas` (pipeline *Lambdas*; necesita la cola y el clúster con su IP en `SWARM_HOST`)
 3. `bodeganube-api` (pipeline *API Gateway*; necesita la Lambda receptora)
+
+## Cuenta de AWS por integrante
+Cada integrante despliega en **su propio** Learner Lab: los tres pipelines tienen, en *Run workflow*, el campo
+**integrante** (`lucas`, `nicolas` o `brandon`). Con `lucas` (y en los push a `main`) se usan los secretos de la
+tabla de abajo; con `nicolas` o `brandon`, los mismos nombres terminados en `_NICOLAS` o `_BRANDON`
+(`AWS_ACCESS_KEY_ID_NICOLAS`, `SWARM_HOST_NICOLAS`, ...). `WEBHOOK_API_KEY` y `WEBHOOK_TOKEN` son comunes. Antes
+hay que crear el clúster en esa cuenta (pipeline *Infraestructura Swarm* de bodeganube-infra, con el mismo
+integrante); los pasos completos están en el README de bodeganube-infra.
 
 ## Secretos de la organización que usan estos pipelines
 | Secreto | Uso |
