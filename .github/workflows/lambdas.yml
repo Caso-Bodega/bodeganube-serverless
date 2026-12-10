@@ -10,6 +10,10 @@
 #   SWARM_HOST       IP publica del manager del cluster (la procesadora llama al gateway en el puerto 8080)
 #   WEBHOOK_API_KEY  clave M2M entre la procesadora y el gateway (la misma que usa el cluster)
 #   WEBHOOK_TOKEN    token que el canal externo envia en la cabecera X-Webhook-Token
+#
+# Cuenta por integrante: Run workflow -> integrante elige el Learner Lab donde se despliega. Para lucas (y los
+# push a main) se usan los secretos de siempre; para nicolas o brandon, los mismos nombres con _NICOLAS o
+# _BRANDON (AWS_ACCESS_KEY_ID_NICOLAS, SWARM_HOST_NICOLAS, ...). WEBHOOK_API_KEY y WEBHOOK_TOKEN son comunes.
 # =====================================================================================================
 name: Lambdas
 
@@ -27,10 +31,19 @@ on:
       - "cloudformation/02-lambdas.yaml"
       - ".github/workflows/lambdas.yml"
   workflow_dispatch:
+    inputs:
+      integrante:
+        description: "Cuenta de AWS (Learner Lab) donde se despliega"
+        type: choice
+        options: [lucas, nicolas, brandon]
+        default: lucas
 
 env:
   AWS_REGION: us-east-1
   PROYECTO: bodeganube
+  # Cuenta elegida y sufijo de sus secretos: "" para lucas o un push; "_nicolas" / "_brandon" para los demas
+  INTEGRANTE: ${{ inputs.integrante || 'lucas' }}
+  SUFIJO: ${{ inputs.integrante != 'lucas' && inputs.integrante && format('_{0}', inputs.integrante) || '' }}
   STACK_CFN: bodeganube-lambdas
 
 jobs:
@@ -73,7 +86,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
-      SWARM_HOST: ${{ secrets.SWARM_HOST }}
+      # IP del manager del cluster de la cuenta elegida (SWARM_HOST, SWARM_HOST_NICOLAS o SWARM_HOST_BRANDON)
+      SWARM_HOST: ${{ secrets[format('SWARM_HOST{0}', inputs.integrante != 'lucas' && inputs.integrante && format('_{0}', inputs.integrante) || '')] }}
       WEBHOOK_API_KEY: ${{ secrets.WEBHOOK_API_KEY }}
       WEBHOOK_TOKEN: ${{ secrets.WEBHOOK_TOKEN }}
     steps:
@@ -82,7 +96,10 @@ jobs:
 
       - name: Revisar los secretos necesarios
         run: |
-          for s in SWARM_HOST WEBHOOK_API_KEY WEBHOOK_TOKEN; do
+          if [ -z "$SWARM_HOST" ]; then
+            echo "::error::Falta el secreto SWARM_HOST${SUFIJO^^}: la IP del manager del cluster de ${INTEGRANTE} (resumen del pipeline Infraestructura Swarm)"; exit 1
+          fi
+          for s in WEBHOOK_API_KEY WEBHOOK_TOKEN; do
             if [ -z "${!s}" ]; then echo "::error::Falta el secreto $s en la organizacion"; exit 1; fi
           done
 
@@ -92,12 +109,22 @@ jobs:
           name: bodeganube-lambdas
           path: lambdas/target
 
-      - name: Credenciales de AWS (Learner Lab)
+      - name: Revisar las credenciales de la cuenta de ${{ env.INTEGRANTE }}
+        env:
+          ID_ACCESO: ${{ secrets[format('AWS_ACCESS_KEY_ID{0}', env.SUFIJO)] }}
+          TOKEN_SESION: ${{ secrets[format('AWS_SESSION_TOKEN{0}', env.SUFIJO)] }}
+        run: |
+          if [ -z "$ID_ACCESO" ] || [ -z "$TOKEN_SESION" ]; then
+            echo "::error::Faltan los secretos AWS_ACCESS_KEY_ID${SUFIJO^^} y AWS_SESSION_TOKEN${SUFIJO^^}: copialos del Learner Lab de ${INTEGRANTE} (bodeganube-infra/scripts/actualizar-credenciales-aws.ps1)"
+            exit 1
+          fi
+
+      - name: Credenciales de AWS (Learner Lab de ${{ env.INTEGRANTE }})
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-access-key-id: ${{ secrets[format('AWS_ACCESS_KEY_ID{0}', env.SUFIJO)] }}
+          aws-secret-access-key: ${{ secrets[format('AWS_SECRET_ACCESS_KEY{0}', env.SUFIJO)] }}
+          aws-session-token: ${{ secrets[format('AWS_SESSION_TOKEN{0}', env.SUFIJO)] }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Subir el .jar a S3 (se crea el bucket si no existe)
@@ -162,6 +189,19 @@ jobs:
               exit 1
             }
 
+      - name: Asegurar que la cola dispare la procesadora (disparador SQS activo)
+        run: |
+          # El Learner Lab puede dejar el disparador en Disabled al apagar la cuenta: sin el, los avisos se
+          # acumulan en la cola y nunca llegan a ms-ordenes. Si esta apagado, se vuelve a activar.
+          for UUID in $(aws lambda list-event-source-mappings --function-name "${PROYECTO}-procesador-avisos" \
+                          --query "EventSourceMappings[].UUID" --output text); do
+            ESTADO=$(aws lambda get-event-source-mapping --uuid "$UUID" --query State --output text)
+            echo "Disparador $UUID: $ESTADO"
+            if [ "$ESTADO" = "Disabled" ]; then
+              aws lambda update-event-source-mapping --uuid "$UUID" --enabled --query State --output text
+            fi
+          done
+
       - name: Prueba de humo - la receptora rechaza un aviso sin token (401)
         run: |
           aws lambda wait function-updated --function-name "${PROYECTO}-receptor-webhook"
@@ -172,7 +212,7 @@ jobs:
           cat respuesta.json
           grep -q '"statusCode":401' respuesta.json
           {
-            echo "### Funciones desplegadas"
+            echo "### Funciones desplegadas en la cuenta de ${INTEGRANTE}"
             echo "- \`${PROYECTO}-receptor-webhook\` (API Gateway -> SQS)"
             echo "- \`${PROYECTO}-procesador-avisos\` (SQS -> gateway del cluster)"
             echo "- Codigo: \`s3://$BUCKET/$CLAVE\`"
