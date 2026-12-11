@@ -16,7 +16,14 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{gatewayUrl}}/actuator/health"
+              "raw": "{{gatewayUrl}}/actuator/health",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
             }
           },
           "event": [
@@ -38,7 +45,14 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{gatewayUrl}}/estado/ms-autenticacion"
+              "raw": "{{gatewayUrl}}/estado/ms-autenticacion",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "estado",
+                "ms-autenticacion"
+              ]
             }
           },
           "event": [
@@ -60,7 +74,14 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{gatewayUrl}}/estado/ms-ordenes"
+              "raw": "{{gatewayUrl}}/estado/ms-ordenes",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "estado",
+                "ms-ordenes"
+              ]
             }
           },
           "event": [
@@ -82,7 +103,14 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{gatewayUrl}}/estado/ms-inventario"
+              "raw": "{{gatewayUrl}}/estado/ms-inventario",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "estado",
+                "ms-inventario"
+              ]
             }
           },
           "event": [
@@ -104,7 +132,14 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{gatewayUrl}}/estado/ms-picking-despacho"
+              "raw": "{{gatewayUrl}}/estado/ms-picking-despacho",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "estado",
+                "ms-picking-despacho"
+              ]
             }
           },
           "event": [
@@ -137,7 +172,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/auth/login"
+              "raw": "{{apiUrl}}/api/v1/auth/login",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -174,7 +218,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/auth/login"
+              "raw": "{{apiUrl}}/api/v1/auth/login",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -209,7 +262,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/auth/login"
+              "raw": "{{apiUrl}}/api/v1/auth/login",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -240,7 +302,15 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/productos"
+              "raw": "{{apiUrl}}/api/v1/productos",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "productos"
+              ]
             }
           },
           "event": [
@@ -270,7 +340,15 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/productos"
+              "raw": "{{apiUrl}}/api/v1/productos",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "productos"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -315,7 +393,15 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/productos"
+              "raw": "{{apiUrl}}/api/v1/productos",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "productos"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -365,7 +451,15 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/productos"
+              "raw": "{{apiUrl}}/api/v1/productos",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "productos"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -404,7 +498,15 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/productos"
+              "raw": "{{apiUrl}}/api/v1/productos",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "productos"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -440,7 +542,15 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/productos"
+              "raw": "{{apiUrl}}/api/v1/productos",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "productos"
+              ]
             }
           },
           "event": [
@@ -467,7 +577,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/productos/{{sku}}"
+              "raw": "{{apiUrl}}/api/v1/productos/{{sku}}",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "productos",
+                "{{sku}}"
+              ]
             }
           },
           "event": [
@@ -498,7 +617,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/productos/{{sku}}"
+              "raw": "{{apiUrl}}/api/v1/productos/{{sku}}",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "productos",
+                "{{sku}}"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -534,7 +662,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/productos/NO-EXISTE-999"
+              "raw": "{{apiUrl}}/api/v1/productos/NO-EXISTE-999",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "productos",
+                "NO-EXISTE-999"
+              ]
             }
           },
           "event": [
@@ -564,7 +701,15 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/productos"
+              "raw": "{{apiUrl}}/api/v1/productos",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "productos"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -608,7 +753,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/productos/{{skuTemporal}}"
+              "raw": "{{apiUrl}}/api/v1/productos/{{skuTemporal}}",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "productos",
+                "{{skuTemporal}}"
+              ]
             }
           },
           "event": [
@@ -634,7 +788,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/productos/{{skuTemporal}}"
+              "raw": "{{apiUrl}}/api/v1/productos/{{skuTemporal}}",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "productos",
+                "{{skuTemporal}}"
+              ]
             }
           },
           "event": [
@@ -666,7 +829,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/webhooks/ventas"
+              "raw": "{{apiUrl}}/api/v1/webhooks/ventas",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "webhooks",
+                "ventas"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -705,7 +877,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/webhooks/ventas"
+              "raw": "{{apiUrl}}/api/v1/webhooks/ventas",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "webhooks",
+                "ventas"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -744,7 +925,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/webhooks/ventas"
+              "raw": "{{apiUrl}}/api/v1/webhooks/ventas",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "webhooks",
+                "ventas"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -791,7 +981,15 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/ordenes"
+              "raw": "{{apiUrl}}/api/v1/ordenes",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ordenes"
+              ]
             }
           },
           "event": [
@@ -842,7 +1040,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/ordenes/{{ordenId}}"
+              "raw": "{{apiUrl}}/api/v1/ordenes/{{ordenId}}",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ordenes",
+                "{{ordenId}}"
+              ]
             }
           },
           "event": [
@@ -869,7 +1076,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/productos/{{sku}}"
+              "raw": "{{apiUrl}}/api/v1/productos/{{sku}}",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "productos",
+                "{{sku}}"
+              ]
             }
           },
           "event": [
@@ -900,7 +1116,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/webhooks/ventas"
+              "raw": "{{apiUrl}}/api/v1/webhooks/ventas",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "webhooks",
+                "ventas"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -935,7 +1160,15 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/ordenes"
+              "raw": "{{apiUrl}}/api/v1/ordenes",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ordenes"
+              ]
             }
           },
           "event": [
@@ -975,7 +1208,17 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/ordenes/{{ordenId}}/estado"
+              "raw": "{{apiUrl}}/api/v1/ordenes/{{ordenId}}/estado",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ordenes",
+                "{{ordenId}}",
+                "estado"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1014,7 +1257,17 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/ordenes/{{ordenId}}/estado"
+              "raw": "{{apiUrl}}/api/v1/ordenes/{{ordenId}}/estado",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ordenes",
+                "{{ordenId}}",
+                "estado"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1049,7 +1302,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/ordenes/999999999"
+              "raw": "{{apiUrl}}/api/v1/ordenes/999999999",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ordenes",
+                "999999999"
+              ]
             }
           },
           "event": [
@@ -1075,7 +1337,21 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/ordenes?comercioId=comercio-ajeno"
+              "raw": "{{apiUrl}}/api/v1/ordenes?comercioId=comercio-ajeno",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ordenes"
+              ],
+              "query": [
+                {
+                  "key": "comercioId",
+                  "value": "comercio-ajeno"
+                }
+              ]
             }
           },
           "event": [
@@ -1112,7 +1388,17 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/ordenes/{{ordenId}}/estado"
+              "raw": "{{apiUrl}}/api/v1/ordenes/{{ordenId}}/estado",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ordenes",
+                "{{ordenId}}",
+                "estado"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1152,7 +1438,15 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/picking"
+              "raw": "{{apiUrl}}/api/v1/picking",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "picking"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1192,7 +1486,15 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/picking"
+              "raw": "{{apiUrl}}/api/v1/picking",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "picking"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1227,7 +1529,17 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/picking/{{ordenId}}/despachar"
+              "raw": "{{apiUrl}}/api/v1/picking/{{ordenId}}/despachar",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "picking",
+                "{{ordenId}}",
+                "despachar"
+              ]
             }
           },
           "event": [
@@ -1253,7 +1565,17 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/picking/{{ordenId}}/confirmar-empaque"
+              "raw": "{{apiUrl}}/api/v1/picking/{{ordenId}}/confirmar-empaque",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "picking",
+                "{{ordenId}}",
+                "confirmar-empaque"
+              ]
             }
           },
           "event": [
@@ -1280,7 +1602,17 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/picking/{{ordenId}}/despachar"
+              "raw": "{{apiUrl}}/api/v1/picking/{{ordenId}}/despachar",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "picking",
+                "{{ordenId}}",
+                "despachar"
+              ]
             }
           },
           "event": [
@@ -1311,7 +1643,17 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/productos/{{sku}}/descontar"
+              "raw": "{{apiUrl}}/api/v1/productos/{{sku}}/descontar",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "productos",
+                "{{sku}}",
+                "descontar"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1350,7 +1692,17 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/ordenes/{{ordenId}}/estado"
+              "raw": "{{apiUrl}}/api/v1/ordenes/{{ordenId}}/estado",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ordenes",
+                "{{ordenId}}",
+                "estado"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1386,7 +1738,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/picking/999999999999"
+              "raw": "{{apiUrl}}/api/v1/picking/999999999999",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "picking",
+                "999999999999"
+              ]
             }
           },
           "event": [
@@ -1422,7 +1783,15 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/usuarios"
+              "raw": "{{apiUrl}}/api/v1/usuarios",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usuarios"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1472,7 +1841,15 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/usuarios"
+              "raw": "{{apiUrl}}/api/v1/usuarios",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usuarios"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1511,7 +1888,15 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/usuarios"
+              "raw": "{{apiUrl}}/api/v1/usuarios",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usuarios"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1546,7 +1931,15 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/usuarios"
+              "raw": "{{apiUrl}}/api/v1/usuarios",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usuarios"
+              ]
             }
           },
           "event": [
@@ -1572,7 +1965,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/usuarios/{{usuarioId}}"
+              "raw": "{{apiUrl}}/api/v1/usuarios/{{usuarioId}}",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usuarios",
+                "{{usuarioId}}"
+              ]
             }
           },
           "event": [
@@ -1602,7 +2004,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/usuarios/{{usuarioId}}"
+              "raw": "{{apiUrl}}/api/v1/usuarios/{{usuarioId}}",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usuarios",
+                "{{usuarioId}}"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1638,7 +2049,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/usuarios/{{usuarioId}}"
+              "raw": "{{apiUrl}}/api/v1/usuarios/{{usuarioId}}",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usuarios",
+                "{{usuarioId}}"
+              ]
             }
           },
           "event": [
@@ -1664,7 +2084,16 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/api/v1/usuarios/{{usuarioId}}"
+              "raw": "{{apiUrl}}/api/v1/usuarios/{{usuarioId}}",
+              "host": [
+                "{{apiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usuarios",
+                "{{usuarioId}}"
+              ]
             }
           },
           "event": [
